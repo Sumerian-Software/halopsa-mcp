@@ -44,7 +44,8 @@ internal partial class HaloPsaMcpTools {
         CancellationToken cancellationToken = default) =>
         InvokeJson<GetTicketQuery, GetTicketResult>(bus, appConfig, new GetTicketQuery(id),
             r => TrimFields(
-                UnwrapCollectionPayload(r.Data, "ticket", "tickets", "item", "result", "data", "value"),
+                WithEmbeddedImages(
+                    UnwrapCollectionPayload(r.Data, "ticket", "tickets", "item", "result", "data", "value"), "details", "details_html", appConfig),
                 HaloPsaMcpConstants.TicketDetailFields), cancellationToken);
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
@@ -226,7 +227,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Most actions to return (1-500, default 20)")] int limit = 20,
         CancellationToken cancellationToken = default) =>
         Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticket_id, limit),
-            r => RenderRows("actions", r, HaloPsaMcpConstants.ActionSummaryFields), cancellationToken);
+            r => RenderRows("actions", r with { Rows = [.. r.Rows.Select(row => WithEmbeddedImages(row, "note", "note_html", appConfig))] },
+                HaloPsaMcpConstants.ActionSummaryFields), cancellationToken);
 
     private static readonly string[] EmailPreviewFields = [
         "id", "summary", "name", "emailaddress", "user_name", "user_email", "client_name", "site_name"

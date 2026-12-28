@@ -20,7 +20,8 @@ public static class ListActionsQueryHandler
         {
             ["ticket_id"] = query.TicketId.ToString(CultureInfo.InvariantCulture),
             // The spec documents only count for /Actions; pageinate comes from the overlay, so send both.
-            ["count"] = limit.ToString(CultureInfo.InvariantCulture)
+            ["count"] = limit.ToString(CultureInfo.InvariantCulture),
+            ["includehtmlnote"] = "true"
         };
 
         var page = (await HaloPsaPaging.FetchAsync(

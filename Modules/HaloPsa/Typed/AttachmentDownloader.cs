@@ -62,8 +62,8 @@ internal sealed record AttachmentOptions(
 internal sealed record DownloadedFile(byte[] Content, string? ContentType, string? FileName = null);
 
 /// <summary>
-/// Fetches the short-lived file links HaloPSA hands out for attachments. Sends no credentials and follows no
-/// redirects, and only fetches HTTPS URLs on the HaloPSA host or an allowed host, so a link in a HaloPSA
+/// Fetches the short-lived file links HaloPSA hands out for attachments. Sends no credentials, follows no
+/// redirects unless asked to follow one, and only fetches HTTPS URLs on the HaloPSA host or an allowed host, so a link in a HaloPSA
 /// response can't make this server call an internal or arbitrary address.
 /// </summary>
 internal sealed class AttachmentDownloader(IHttpClientFactory httpClientFactory, AttachmentOptions options) {
@@ -81,7 +81,8 @@ internal sealed class AttachmentDownloader(IHttpClientFactory httpClientFactory,
         return host == haloHost || options.HostPatterns.Any(p => Matches(host, p));
     }
 
-    internal async Task<DownloadedFile> DownloadAsync(string? link, string haloUrl, CancellationToken cancellationToken) {
+    internal async Task<DownloadedFile> DownloadAsync(
+        string? link, string haloUrl, CancellationToken cancellationToken, bool followOneRedirect = false) {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var uri)) {
             throw new ToolInputException("HaloPSA returned no download link for this attachment.");
         }
@@ -97,6 +98,9 @@ internal sealed class AttachmentDownloader(IHttpClientFactory httpClientFactory,
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         var status = (int)response.StatusCode;
         if (status is >= 300 and < 400) {
+            if (followOneRedirect && response.Headers.Location is { } location) {
+                return await DownloadAsync(new Uri(uri, location).AbsoluteUri, haloUrl, cancellationToken).ConfigureAwait(false);
+            }
             throw new ToolInputException("The attachment download redirected elsewhere, which this server doesn't follow.");
         }
         if (!response.IsSuccessStatusCode) {
