@@ -33,7 +33,7 @@ internal static class HaloPsaMcpConstants
     internal static readonly string[] ActionSummaryFields = [
         "id", "faultid", "ticket_id", "actoutcome", "who", "whe_", "datetime", "whodid",
         "note", "emailfrom", "emailto", "timetaken", "hiddenfromuser",
-        "outcome", "outcome_id", "old_status", "new_status", "new_status_name", "actiontype", "isimportant"
+        "outcome", "outcome_id", "old_status", "new_status", "new_status_name", "actiontype", "isimportant", "embedded_images"
     ];
 
     internal static readonly string[] TicketDetailFields = [
@@ -47,7 +47,7 @@ internal static class HaloPsaMcpConstants
         "deadlinedate", "startdate", "targetdate",
         "responsetargetmet", "fixbytargetmet",
         "contract_id", "project_id", "asset_id",
-        "attachments", "customfields"
+        "attachments", "customfields", "embedded_images"
     ];
 
     internal static readonly string[] OutcomeSummaryFields = [
@@ -226,7 +226,7 @@ internal static class HaloPsaMcpConstants
         """;
 
     internal const string HalopsaGetTicketDescription = $"""
-        Get full details for a specific HaloPSA ticket by ID.
+        Get full details for a specific HaloPSA ticket by ID. embedded_images lists the pictures inside the details text, such as pasted screenshots: open them with halopsa_get_embedded_image.
 
         {AuthNotice}
         """;
@@ -253,7 +253,7 @@ internal static class HaloPsaMcpConstants
         "workflow kept the old status. Not retried on failure." + EmailConfirmationNote;
 
     internal const string HalopsaListActionsDescription = $"""
-        List actions (notes/updates) for a specific HaloPSA ticket, with each action's old and new status. Returns summary fields only.
+        List actions (notes/updates) for a specific HaloPSA ticket, with each action's old and new status. Returns summary fields only. embedded_images on an action lists the pictures inside its note, such as pasted screenshots: open them with halopsa_get_embedded_image and that action's id.
 
         {AuthNotice}
         """;

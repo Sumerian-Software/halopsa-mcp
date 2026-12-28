@@ -67,6 +67,17 @@ internal static partial class AttachmentData {
         return new AttachmentUpload(fileName, $"data:{type};base64,{Convert.ToBase64String(bytes)}", ticketId, showForUsers);
     }
 
+    internal static DownloadedFile FromDataUri(string uri, long maxBytes) {
+        var match = DataUriPattern().Match(uri);
+        if (!match.Success) {
+            throw new ToolInputException("The embedded image's data can't be read.");
+        }
+        var bytes = Decode("The embedded image", match.Groups["data"].Value);
+        return bytes.LongLength <= maxBytes
+            ? new DownloadedFile(bytes, match.Groups["type"].Value)
+            : throw new ToolInputException($"The embedded image is {bytes.LongLength} bytes; the limit is {maxBytes}");
+    }
+
     internal static IReadOnlyList<AttachmentInput> ParseList(JsonElement? attachments) {
         if (attachments is not { } list || list.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) {
             return [];

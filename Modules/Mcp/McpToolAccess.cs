@@ -16,7 +16,7 @@ internal sealed partial class McpToolAccess(
 
     internal static readonly IReadOnlyDictionary<string, string[]> ToolsByProbe = new Dictionary<string, string[]>(StringComparer.Ordinal) {
         ["/api/Tickets"] = ["halopsa_list_tickets", "halopsa_get_ticket", "halopsa_list_actions", "halopsa_ticket_summary",
-            "halopsa_list_ticket_approvals", "halopsa_list_attachments", "halopsa_download_attachment", "halopsa_create_ticket",
+            "halopsa_list_ticket_approvals", "halopsa_list_attachments", "halopsa_download_attachment", "halopsa_get_embedded_image", "halopsa_create_ticket",
             "halopsa_update_ticket", "halopsa_add_action", "halopsa_upload_attachment", "halopsa_link_tickets"],
         ["/api/Client"] = ["halopsa_list_clients", "halopsa_get_client", "halopsa_create_client", "halopsa_update_client"],
         ["/api/Site"] = ["halopsa_list_sites", "halopsa_get_site", "halopsa_create_site", "halopsa_update_site"],

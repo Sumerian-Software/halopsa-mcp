@@ -140,7 +140,7 @@ internal sealed class McpToolsets {
         Add(Core, false, "setup", "auth_status", "whoami", "clear_cache", "setup_cache_webhook");
         Add(Api, false, "api_search", "api_describe", "api_get", "api_invoke");
         Add(Tickets, false, "list_tickets", "get_ticket", "list_actions", "list_lookups", "get_ticket_type", "get_outcome",
-            "list_attachments", "download_attachment", "ticket_summary", "list_ticket_approvals", "list_canned_texts");
+            "list_attachments", "download_attachment", "get_embedded_image", "ticket_summary", "list_ticket_approvals", "list_canned_texts");
         Add(Tickets, true, "create_ticket", "update_ticket", "add_action", "upload_attachment", "link_tickets");
         Add(Crm, false, "list_clients", "get_client", "list_sites", "list_users", "get_user", "list_agents", "list_contracts",
             "get_site", "get_contract");

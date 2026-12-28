@@ -102,7 +102,7 @@ Everything else is uncovered, because HaloPSA has no change events for it: actio
 
 `read-sensitive` reads, and `blocked` reads an operator has unlocked, are never cached. Keys include the tenant and the caller's session, as for typed tools. The reference areas are listed in the catalog overlay (`reference_areas`).
 
-Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoami`, `halopsa_setup`, `halopsa_download_attachment`, and the reads before and after writes (the ticket status around `halopsa_add_action`, the read-back after `halopsa_update_ticket`, the user checks in `halopsa_create_user`).
+Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoami`, `halopsa_setup`, the files `halopsa_download_attachment` and `halopsa_get_embedded_image` fetch, and the reads before and after writes (the ticket status around `halopsa_add_action`, the read-back after `halopsa_update_ticket`, the user checks in `halopsa_create_user`).
 
 **Isolation.** HaloPSA applies permissions per agent, so every cache key includes the tenant (HaloPSA URL) and the caller's sign-in session (the MCP session id from the token store; in desktop stdio, the local session). One user's cached response is never served to another, and two sessions of the same agent don't share entries either. Keying by session needs no extra HaloPSA call to learn who the caller is; the cost is a lower hit rate across sessions.
 
@@ -228,7 +228,7 @@ Filtered-out events are skipped for good, not held back. The first run starts on
 - OAuth/DCR state shared across replicas via Redis (or file + watcher for best-effort HA)
 - Structured `tool_audit` log line per MCP tool call (`user`, `tool`, `args_hash`, `traceId`, `status`)
 - Per-deployment toolsets (`MCP_TOOLSETS`) and tool allowlist (`MCP_ENABLED_TOOLS`); `HALOPSA_READ_ONLY=true` refuses every write
-- Attachment downloads send no credentials and follow no redirects, only from HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, with a size limit
+- Attachment downloads send no credentials and follow no redirects (images embedded in ticket text: one, from HaloPSA to an allowed host), only from HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, with a size limit
 - Desktop mode acts only as the person who signed in on its own sign-in page, never as a session created through its localhost OAuth endpoints
 - Raw API writes follow a risk-tier policy: side-effect, admin and DELETE operations need a single-use, session-bound confirmation token, admin and DELETE are off by default, and credential endpoints are blocked
 - Gated `/metrics` endpoint when `MCP_METRICS_ENABLED=1`

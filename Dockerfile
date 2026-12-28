@@ -17,7 +17,8 @@ COPY . ./
 # Build and publish the application
 ARG VERSION=0.0.0-dev
 RUN v="$VERSION"; case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) v=0.0.0-dev ;; esac; \
-    dotnet publish -c Release -o /app/publish --no-restore -p:Version="$v"
+    dotnet publish -c Release -o /app/publish --no-restore -p:Version="$v" && \
+    find /app/publish/runtimes -name 'libSkiaSharp*' ! -path '*/linux-musl-x64/*' ! -path '*/linux-musl-arm64/*' -delete
 
 # Runtime stage — alpine cuts ~100 MB vs the default debian image.
 # For .NET 11 Alpine, MCR publishes the rolling major.minor tag.
