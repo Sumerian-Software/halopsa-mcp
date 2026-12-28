@@ -26,6 +26,7 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
     private WebApplication? _app;
     private HttpClient _client = null!;
     private string _bearer = "";
+    private string _haloBody = """{"id":5,"status_id":2}""";
 
     private async Task StartAsync(params (string Name, string? Value)[] env) {
         Directory.CreateDirectory(_tempDir);
@@ -50,7 +51,7 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
                     return new HttpResponseMessage(HttpStatusCode.Forbidden);
                 }
                 return new HttpResponseMessage(HttpStatusCode.OK) {
-                    Content = new StringContent("""{"id":5,"status_id":2}""", Encoding.UTF8, "application/json")
+                    Content = new StringContent(_haloBody, Encoding.UTF8, "application/json")
                 };
             }
         };
@@ -188,6 +189,20 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal));
         var read = await McpAsync("tools/call", "halopsa_get_ticket", new { id = 5 });
         Assert.False(read.TryGetProperty("isError", out var isError) && isError.GetBoolean());
+    }
+
+    [Fact]
+    public async Task Tool_results_leave_out_zero_width_filler() {
+        _haloBody = """{"id":5,"details":"here:\u200B\u200BFollow us","actions":[{"id":1,"ticket_id":5,"note":"now \u200C \u200C Free"}]}""";
+        await StartAsync();
+
+        var ticket = await McpAsync("tools/call", "halopsa_get_ticket", new { id = 5 });
+        var actions = await McpAsync("tools/call", "halopsa_list_actions", new { ticket_id = 5 });
+
+        var text = ticket.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.DoesNotContain("200B", text, StringComparison.OrdinalIgnoreCase);
+        var notes = actions.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Contains("now   Free", notes, StringComparison.Ordinal);
     }
 
     [Fact]

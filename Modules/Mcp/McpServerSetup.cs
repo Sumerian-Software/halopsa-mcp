@@ -53,6 +53,7 @@ internal static class McpServerSetup {
     private static McpRequestFilter<CallToolRequestParams, CallToolResult> ToolAuditFilter =>
         next => async (context, cancellationToken) => {
             var result = await ToolAuditCore(next)(context, cancellationToken).ConfigureAwait(false);
+            ZeroWidthFiller.Remove(result);
             if (context.MatchedPrimitive is McpServerTool tool && result.Meta?.ContainsKey(McpToolRisk.MetaKey) != true) {
                 McpToolRisk.Annotate(result, tool.ProtocolTool, context.Params?.Arguments);
             }
@@ -160,14 +161,16 @@ internal static class McpServerSetup {
         };
 
     private static McpRequestFilter<ReadResourceRequestParams, ReadResourceResult> ResourceAccessFilter =>
-        next => (context, cancellationToken) => {
+        next => async (context, cancellationToken) => {
             var uri = context.Params?.Uri ?? "";
             var services = context.Services ?? context.Server.Services
                 ?? throw new InvalidOperationException("MCP resource request has no service provider.");
             if (!HaloPsaMcpResources.IsUriAllowed(uri, services.GetRequiredService<McpToolsets>())) {
                 throw new ModelContextProtocol.McpException($"Resource '{uri}' is not enabled on this deployment.");
             }
-            return next(context, cancellationToken);
+            var result = await next(context, cancellationToken).ConfigureAwait(false);
+            ZeroWidthFiller.Remove(result);
+            return result;
         };
 
     private static CallToolResult ErrorResult(string text) =>
