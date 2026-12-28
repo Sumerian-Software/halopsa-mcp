@@ -50,8 +50,8 @@ internal static class InlineImage {
     }
 
     private static PreparedImage? Convert(SKCodec codec, string original, long maxBytes, CancellationToken cancellationToken) {
-        using var decoded = Decode(codec);
-        if (decoded is null) {
+        using var decoded = new SKBitmap();
+        if (!TryDecode(codec, decoded)) {
             return null;
         }
         var edge = Math.Min(ScaledEdge, Math.Max(decoded.Width, decoded.Height));
@@ -71,21 +71,17 @@ internal static class InlineImage {
         return null;
     }
 
-    private static SKBitmap? Decode(SKCodec codec) {
+    private static bool TryDecode(SKCodec codec, SKBitmap bitmap) {
         var full = codec.Info.Size;
-        var scale = Math.Min(1f, (float)ScaledEdge / Math.Max(full.Width, full.Height));
-        var size = codec.GetScaledDimensions(scale);
-        if ((long)size.Width * size.Height > MaxDecodedPixels) {
-            return null;
+        var size = codec.GetScaledDimensions(Math.Min(1f, (float)ScaledEdge / Math.Max(full.Width, full.Height)));
+        if ((long)size.Width * size.Height > MaxDecodedPixels
+            || !bitmap.TryAllocPixels(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul))
+            || codec.GetPixels(bitmap.Info, bitmap.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) {
+            return false;
         }
-        var bitmap = new SKBitmap(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) is SKCodecResult.Success or SKCodecResult.IncompleteInput) {
-            // SKImage.FromBitmap copies the pixels of a mutable bitmap.
-            bitmap.SetImmutable();
-            return bitmap;
-        }
-        bitmap.Dispose();
-        return null;
+        // SKImage.FromBitmap copies the pixels of a mutable bitmap.
+        bitmap.SetImmutable();
+        return true;
     }
 
     private static SKBitmap Render(SKBitmap source, SKEncodedOrigin origin, int edge, SKColor background) {
