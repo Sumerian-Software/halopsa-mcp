@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.IO.Pipelines;
-using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -73,10 +72,7 @@ internal sealed class ElicitingMcpClient : IAsyncDisposable {
         if (!_answers.TryDequeue(out var confirm)) {
             return ValueTask.FromResult(new ElicitResult { Action = "cancel" });
         }
-        return ValueTask.FromResult(new ElicitResult {
-            Action = "accept",
-            Content = new Dictionary<string, JsonElement> { ["confirm"] = JsonSerializer.SerializeToElement(confirm) }
-        });
+        return ValueTask.FromResult(new ElicitResult { Action = confirm ? "accept" : "decline" });
     }
 
     public async ValueTask DisposeAsync() {

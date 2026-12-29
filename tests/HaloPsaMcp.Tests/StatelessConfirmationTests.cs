@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -20,7 +21,8 @@ public sealed class StatelessConfirmationTests : IAsyncLifetime {
     private readonly List<CallToolRequestParams> _calls = [];
     private WebApplication _app = null!;
     private McpClient _client = null!;
-    private bool _answer = true;
+    private readonly List<ElicitRequestParams.RequestSchema?> _forms = [];
+    private string _answer = "accept";
 
     public async Task InitializeAsync() {
         var tool = McpServerTool.Create(
@@ -43,7 +45,8 @@ public sealed class StatelessConfirmationTests : IAsyncLifetime {
                 Handlers = new McpClientHandlers {
                     ElicitationHandler = (request, _) => {
                         _prompts.Add(request!.Message);
-                        return ValueTask.FromResult(Accept(_answer));
+                        _forms.Add(request.RequestedSchema);
+                        return ValueTask.FromResult(Reply(_answer));
                     }
                 }
             });
@@ -56,36 +59,35 @@ public sealed class StatelessConfirmationTests : IAsyncLifetime {
 
     private static ApiConfirmationBinding Binding(string note) => ApiConfirmationBinding.For("POST", "/api/Actions", note, "session");
 
-    private static ElicitResult Accept(bool confirm) => new() {
-        Action = "accept",
-        Content = new Dictionary<string, JsonElement> { ["confirm"] = JsonSerializer.SerializeToElement(confirm) }
-    };
+    private static ElicitResult Reply(string action) => new() { Action = action };
 
     private async Task<string> SendAsync(string note, string? state = null) {
         var result = await _client.CallToolAsync(new CallToolRequestParams {
             Name = "send",
             Arguments = new Dictionary<string, JsonElement> { ["note"] = JsonSerializer.SerializeToElement(note) },
             RequestState = state,
-            InputResponses = state is null ? null : new Dictionary<string, InputResponse> { ["confirm"] = InputResponse.FromElicitResult(Accept(true)) }
+            InputResponses = state is null ? null : new Dictionary<string, InputResponse> { ["confirm"] = InputResponse.FromElicitResult(Reply("accept")) }
         });
         return Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
     }
 
     [Theory]
-    [InlineData(true, "Confirmed")]
-    [InlineData(false, "Declined")]
-    public async Task The_user_is_asked_without_a_session(bool answer, string outcome) {
+    [InlineData("accept", "Confirmed")]
+    [InlineData("decline", "Declined")]
+    [InlineData("cancel", "Declined")]
+    public async Task The_user_is_asked_without_a_session(string answer, string outcome) {
         _answer = answer;
 
         Assert.Equal(outcome, await SendAsync("hello"));
         Assert.Equal(["Send hello?"], _prompts);
+        Assert.Equal("""{"type":"object","properties":{}}""", JsonSerializer.Serialize(Assert.Single(_forms), McpJsonUtilities.DefaultOptions));
     }
 
     [Fact]
     public async Task An_answer_works_once_and_only_for_the_request_it_was_given_for() {
         await SendAsync("hello");
         var used = _calls[^1].RequestState!;
-        _answer = false;
+        _answer = "decline";
 
         Assert.Equal("Declined", await SendAsync("hello", used));
         Assert.Equal("Declined", await SendAsync("other", _tokens.Issue(Binding("hello") with { Session = "prompt:session" }).Token));
