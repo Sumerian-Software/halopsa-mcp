@@ -8,6 +8,7 @@ using HaloPsaMcp.Modules.HaloPsa.Queries;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -207,10 +208,11 @@ internal partial class HaloPsaMcpTools {
         [Description("true to delete with confirmation_token; omit or false to preview only")] bool confirm = false,
         [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
         McpServer? server = null,
+        RequestContext<CallToolRequestParams>? call = null,
         CancellationToken cancellationToken = default) {
         RequirePositive(id, "id");
         return WithClient(clientFactory, httpContextAccessor, appConfig, client => ConfirmDeleteAsync(
-            client, server, policy, confirmationTokens, $"/api/Appointment/{id}", confirm, confirmation_token, async () => {
+            client, server, call?.Params, policy, confirmationTokens, $"/api/Appointment/{id}", confirm, confirmation_token, async () => {
                 await client.DeleteAsync($"/api/Appointment/{id}", cancellationToken: cancellationToken).ConfigureAwait(false);
                 await client.InvalidateCacheAsync(
                     [HaloPsaCacheTags.Collection("Appointment"), HaloPsaCacheTags.Entity("Appointment", id)],

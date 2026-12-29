@@ -91,8 +91,10 @@ internal sealed class RawApiHarness : IAsyncDisposable {
         var api = new ApiRawAccess(catalogs, ApiCatalogFixture.Overlay, new ApiPolicy(options ?? new ApiPolicyOptions()),
             new TokenApiWriteConfirmer(tokens), logs.CreateLogger<ApiRawAccess>());
         var client = await fixture.Factory.CreateClientOrThrowAsync(null);
-        return new RawApiHarness(fixture, halo, catalogs, api, clock, logs, client);
+        return new RawApiHarness(fixture, halo, catalogs, api, clock, logs, client) { Tokens = tokens };
     }
+
+    public required ApiConfirmationTokens Tokens { get; init; }
 
     public async Task<HaloPsaClient> OtherSessionClientAsync() =>
         await _fixture.Factory.CreateClientOrThrowAsync(await _fixture.SignInAsync("halo_access_other"));

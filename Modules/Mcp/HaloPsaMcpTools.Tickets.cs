@@ -9,6 +9,7 @@ using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -80,6 +81,7 @@ internal partial class HaloPsaMcpTools {
         [Description("true to send the email with confirmation_token; omit or false to preview only")] bool confirm = false,
         [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
         McpServer? server = null,
+        RequestContext<CallToolRequestParams>? call = null,
         CancellationToken cancellationToken = default) {
         var files = Uploads(attachments, attachmentOptions);
         var request = new CreateTicketRequest {
@@ -109,7 +111,7 @@ internal partial class HaloPsaMcpTools {
             return Create();
         }
         return WithClient(clientFactory, httpContextAccessor, appConfig, client => ConfirmEmailAsync(
-            client, server, policy, confirmationTokens, "/api/Tickets", request,
+            client, server, call?.Params, policy, confirmationTokens, "/api/Tickets", request,
             user_id is { } user ? $"/api/Users/{user}" : null, "the new ticket's end user",
             new JsonObject { ["summary"] = summary, ["details"] = details, ["attachments"] = FileNames(files) },
             confirm, confirmation_token, Create, cancellationToken), cancellationToken);
@@ -186,6 +188,7 @@ internal partial class HaloPsaMcpTools {
         [Description("true to send the email with confirmation_token; omit or false to preview only")] bool confirm = false,
         [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
         McpServer? server = null,
+        RequestContext<CallToolRequestParams>? call = null,
         CancellationToken cancellationToken = default) {
         var files = Uploads(attachments, attachmentOptions);
         var actionFields = ActionFieldInput.Parse(fields, [category_1, category_2, category_3, category_4], catalogs.Catalog, overlay.SideEffectBodyFlags);
@@ -206,7 +209,7 @@ internal partial class HaloPsaMcpTools {
             return Add();
         }
         return WithClient(clientFactory, httpContextAccessor, appConfig, client => ConfirmEmailAsync(
-            client, server, policy, confirmationTokens, "/api/Actions", command,
+            client, server, call?.Params, policy, confirmationTokens, "/api/Actions", command,
             $"/api/Tickets/{ticket_id}", recipients ?? "the recipients HaloPSA picks for this outcome, usually the ticket's end user",
             new JsonObject {
                 ["outcome_id"] = outcome_id,
@@ -241,7 +244,7 @@ internal partial class HaloPsaMcpTools {
     private static JsonArray FileNames(IEnumerable<AttachmentUpload> files) => new([.. files.Select(f => JsonValue.Create(f.FileName))]);
 
     private static async Task<string> ConfirmEmailAsync(
-        HaloPsaClient client, McpServer? server, ApiPolicy policy, ApiConfirmationTokens tokens, string endpoint, object request,
+        HaloPsaClient client, McpServer? server, CallToolRequestParams? call, ApiPolicy policy, ApiConfirmationTokens tokens, string endpoint, object request,
         string? targetEndpoint, string recipients, JsonObject content, bool confirm, string? confirmationToken, Func<Task<string>> write,
         CancellationToken cancellationToken) {
         var target = targetEndpoint is null
@@ -258,7 +261,7 @@ internal partial class HaloPsaMcpTools {
         var prompt = $"Send this email from HaloPSA?\nTo: {JsonSerializer.Serialize(recipients)}\n" +
                      $"For: {(targetEndpoint is null ? "a new ticket" : DescribeTarget(target))}\nContent: {McpInteractions.Describe(content, EmailValueChars)}";
         return await ConfirmWriteAsync(
-            server, policy, tokens, ApiConfirmationBinding.For("POST", endpoint, JsonSerializer.SerializeToNode(request), client.SessionId),
+            server, call, policy, tokens, ApiConfirmationBinding.For("POST", endpoint, JsonSerializer.SerializeToNode(request), client.SessionId),
             prompt, preview, confirm, confirmationToken, write, cancellationToken).ConfigureAwait(false);
     }
 

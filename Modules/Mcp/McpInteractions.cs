@@ -16,7 +16,7 @@ internal enum ElicitationOutcome {
 
 /// <summary>
 /// Helpers for optional standard MCP client interactions: progress notifications (<c>notifications/progress</c>)
-/// and interactive form elicitation (<c>elicitation/create</c>) with transparent fallback.
+/// and interactive form elicitation (<c>elicitation/create</c>, or an input-required result on stateless requests) with transparent fallback.
 /// </summary>
 internal static class McpInteractions {
     internal static void ReportProgress(
@@ -30,30 +30,70 @@ internal static class McpInteractions {
 
     internal static bool CanAsk(McpServer? server) => server?.ClientCapabilities?.Elicitation?.Form is not null;
 
+    /// <summary>
+    /// Asks the user to approve one write. Clients that can repeat a call with the user's answer get an input-required result, which
+    /// also works without a session; its state is a single-use token for this exact request, so an answer can't approve another one.
+    /// </summary>
+    internal static async Task<ElicitationOutcome> ConfirmAsync(
+        McpServer? server, CallToolRequestParams? call, ApiConfirmationTokens tokens, ApiConfirmationBinding binding, string message,
+        CancellationToken cancellationToken) {
+        if (call is null || server?.IsMrtrSupported != true) {
+            return await TryConfirmAsync(server, message, cancellationToken).ConfigureAwait(false);
+        }
+        // Keeps these tokens apart from the confirmation tokens a model is given.
+        var bound = binding with { Session = "prompt:" + binding.Session };
+        if (Answer(call) is { } answer) {
+            if (Read(answer) == ElicitationOutcome.Declined) {
+                return ElicitationOutcome.Declined;
+            }
+            if (call.RequestState is { } state
+                && await tokens.RedeemAsync(state, bound, cancellationToken).ConfigureAwait(false) == ApiConfirmationResult.Valid) {
+                return ElicitationOutcome.Confirmed;
+            }
+        }
+        throw new InputRequiredException(
+            new Dictionary<string, InputRequest> { [ConfirmKey] = InputRequest.ForElicitation(ConfirmForm(message)) }, tokens.Issue(bound).Token);
+    }
+
+    private const string ConfirmKey = "confirm";
+
+    private static ElicitResult? Answer(CallToolRequestParams call) {
+        if (call.InputResponses?.TryGetValue(ConfirmKey, out var response) != true) {
+            return null;
+        }
+        try {
+            return response!.Deserialize(InputResponse.ElicitResultJsonTypeInfo);
+        } catch (JsonException) {
+            return null;
+        }
+    }
+
+    private static ElicitationOutcome Read(ElicitResult result) =>
+        result.IsAccepted && result.Content?.TryGetValue(ConfirmKey, out var value) == true && value.ValueKind == JsonValueKind.True
+            ? ElicitationOutcome.Confirmed
+            : ElicitationOutcome.Declined;
+
+    private static ElicitRequestParams ConfirmForm(string message) => new() {
+        Message = message,
+        RequestedSchema = new ElicitRequestParams.RequestSchema {
+            Properties = {
+                [ConfirmKey] = new ElicitRequestParams.BooleanSchema {
+                    Title = "Confirm",
+                    Description = "Check to proceed with this HaloPSA change.",
+                    Default = false
+                }
+            },
+            Required = [ConfirmKey]
+        }
+    };
+
     internal static async Task<ElicitationOutcome> TryConfirmAsync(
         McpServer? server, string message, CancellationToken cancellationToken) {
         if (server is null || !CanAsk(server)) {
             return ElicitationOutcome.Unsupported;
         }
         try {
-            var request = new ElicitRequestParams {
-                Message = message,
-                RequestedSchema = new ElicitRequestParams.RequestSchema {
-                    Properties = {
-                        ["confirm"] = new ElicitRequestParams.BooleanSchema {
-                            Title = "Confirm",
-                            Description = "Check to proceed with this HaloPSA change.",
-                            Default = false
-                        }
-                    },
-                    Required = ["confirm"]
-                }
-            };
-            var result = await server.ElicitAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!result.IsAccepted || result.Content is null || !result.Content.TryGetValue("confirm", out var value)) {
-                return ElicitationOutcome.Declined;
-            }
-            return value.ValueKind == JsonValueKind.True ? ElicitationOutcome.Confirmed : ElicitationOutcome.Declined;
+            return Read(await server.ElicitAsync(ConfirmForm(message), cancellationToken).ConfigureAwait(false));
         } catch (Exception ex) when (ex is McpException or InvalidOperationException or NotSupportedException) {
             return ElicitationOutcome.Unsupported;
         }

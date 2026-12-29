@@ -3,6 +3,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -63,12 +64,14 @@ internal partial class HaloPsaMcpTools {
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
+        ApiConfirmationTokens confirmationTokens,
         [Description("Path starting with /api/, e.g. /api/Actions or /api/Tickets/123")] string endpoint,
         [Description("POST or DELETE")] string method,
         [Description("JSON body (object or array) for POST; omit for DELETE")] JsonElement? body = null,
         [Description("true to execute with confirmation_token; false for a dry run only")] bool? confirm = null,
         [Description("Token from a previous dry run of this exact request")] string? confirmation_token = null,
         McpServer? server = null,
+        RequestContext<CallToolRequestParams>? call = null,
         CancellationToken cancellationToken = default) {
         var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
@@ -87,7 +90,8 @@ internal partial class HaloPsaMcpTools {
         if (confirm == false || !McpInteractions.TryExtractPendingConfirmation(result, out var pendingToken, out var summary)) {
             return McpInteractions.WithoutConfirmationToken(result, "Nothing was changed. Call again without confirm=false to ask the user.");
         }
-        var outcome = await McpInteractions.TryConfirmAsync(server, summary, cancellationToken).ConfigureAwait(false);
+        var binding = ApiConfirmationBinding.For(method, endpoint, body is { } sent ? JsonSerializer.SerializeToNode(sent) : null, client.SessionId);
+        var outcome = await McpInteractions.ConfirmAsync(server, call?.Params, confirmationTokens, binding, summary, cancellationToken).ConfigureAwait(false);
         return outcome switch {
             ElicitationOutcome.Confirmed => await api.InvokeAsync(
                 client, endpoint, method, body, confirm: true, confirmationToken: pendingToken, cancellationToken).ConfigureAwait(false),

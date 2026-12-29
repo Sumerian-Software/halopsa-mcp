@@ -4,6 +4,7 @@ using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Tests.TestDoubles;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Xunit;
 
@@ -15,9 +16,10 @@ public sealed class ApiInvokeApprovalTests {
     private static readonly AppConfig Config = new() { AuthBaseUrl = "http://localhost:3000" };
 
     private static Task<string> InvokeAsync(
-        RawApiHarness h, McpServer? server, string endpoint, string? body = null, bool? confirm = null, string? token = null) =>
-        HaloPsaMcpTools.HalopsaApiInvoke(h.Api, h.Fixture.Factory, null, Config, endpoint, "POST",
-            body is null ? null : JsonElement.Parse(body), confirm, token, server, CancellationToken.None);
+        RawApiHarness h, McpServer? server, string endpoint, string? body = null, bool? confirm = null, string? token = null,
+        RequestContext<CallToolRequestParams>? call = null) =>
+        HaloPsaMcpTools.HalopsaApiInvoke(h.Api, h.Fixture.Factory, null, Config, h.Tokens, endpoint, "POST",
+            body is null ? null : JsonElement.Parse(body), confirm, token, server, call, CancellationToken.None);
 
     private static Task<string> AskingAsync(
         RawApiHarness h, ElicitingMcpClient user, string endpoint, string? body = null, bool? confirm = null, string? token = null) =>
@@ -25,6 +27,20 @@ public sealed class ApiInvokeApprovalTests {
 
     private static async Task<string> EarlierDryRunTokenAsync(RawApiHarness h, string endpoint, string? body = null) =>
         (await h.InvokeAsync(endpoint, body: body)).GetProperty("confirmation_token").GetString()!;
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task Asking_through_an_input_required_result_runs_the_write_only_when_confirmed(bool answer, int sent) {
+        await using var h = await RawApiHarness.CreateAsync();
+        await using var user = await ElicitingMcpClient.StartAsync(answer);
+
+        await user.RunAsync((server, _) => InvokeAsync(h, server, Void7, call: user.Call));
+
+        Assert.Contains("void", Assert.Single(user.Prompts), StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(user.Call!.Params!.InputResponses);
+        Assert.Equal(sent, h.Halo.Count("POST", Void7));
+    }
 
     [Fact]
     public async Task A_model_confirm_with_a_valid_token_still_asks_the_user() {

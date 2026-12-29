@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -19,7 +20,7 @@ internal partial class HaloPsaMcpTools {
     ];
 
     private static async Task<string> ConfirmDeleteAsync(
-        HaloPsaClient client, McpServer? server, ApiPolicy policy, ApiConfirmationTokens tokens, string endpoint,
+        HaloPsaClient client, McpServer? server, CallToolRequestParams? call, ApiPolicy policy, ApiConfirmationTokens tokens, string endpoint,
         bool confirm, string? confirmationToken, Func<Task<string>> delete, CancellationToken cancellationToken) {
         var target = await PreviewAsync(client, endpoint, DeletePreviewFields, cancellationToken).ConfigureAwait(false);
         var preview = new JsonObject {
@@ -29,7 +30,7 @@ internal partial class HaloPsaMcpTools {
             ["target"] = target
         };
         return await ConfirmWriteAsync(
-            server, policy, tokens, ApiConfirmationBinding.For("DELETE", endpoint, null, client.SessionId),
+            server, call, policy, tokens, ApiConfirmationBinding.For("DELETE", endpoint, null, client.SessionId),
             $"Delete this from HaloPSA?\nDELETE {endpoint}\nTarget: {DescribeTarget(target)}", preview,
             confirm, confirmationToken, delete, cancellationToken).ConfigureAwait(false);
     }
@@ -37,10 +38,11 @@ internal partial class HaloPsaMcpTools {
     private static string DescribeTarget(JsonNode? target) => target is null ? "couldn't be read" : McpInteractions.Describe(target);
 
     private static async Task<string> ConfirmWriteAsync(
-        McpServer? server, ApiPolicy policy, ApiConfirmationTokens tokens, ApiConfirmationBinding binding, string prompt, JsonObject preview,
+        McpServer? server, CallToolRequestParams? call, ApiPolicy policy, ApiConfirmationTokens tokens, ApiConfirmationBinding binding,
+        string prompt, JsonObject preview,
         bool confirm, string? confirmationToken, Func<Task<string>> write, CancellationToken cancellationToken) {
         if (McpInteractions.CanAsk(server)) {
-            var outcome = await McpInteractions.TryConfirmAsync(server, prompt, cancellationToken).ConfigureAwait(false);
+            var outcome = await McpInteractions.ConfirmAsync(server, call, tokens, binding, prompt, cancellationToken).ConfigureAwait(false);
             if (outcome == ElicitationOutcome.Confirmed) {
                 return await write().ConfigureAwait(false);
             }
