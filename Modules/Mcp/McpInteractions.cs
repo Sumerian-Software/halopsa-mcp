@@ -69,22 +69,12 @@ internal static class McpInteractions {
     }
 
     private static ElicitationOutcome Read(ElicitResult result) =>
-        result.IsAccepted && result.Content?.TryGetValue(ConfirmKey, out var value) == true && value.ValueKind == JsonValueKind.True
-            ? ElicitationOutcome.Confirmed
-            : ElicitationOutcome.Declined;
+        result.IsAccepted ? ElicitationOutcome.Confirmed : ElicitationOutcome.Declined;
 
+    // No fields: people accept without ticking a checkbox, which then reads as a decline.
     private static ElicitRequestParams ConfirmForm(string message) => new() {
         Message = message,
-        RequestedSchema = new ElicitRequestParams.RequestSchema {
-            Properties = {
-                [ConfirmKey] = new ElicitRequestParams.BooleanSchema {
-                    Title = "Confirm",
-                    Description = "Check to proceed with this HaloPSA change.",
-                    Default = false
-                }
-            },
-            Required = [ConfirmKey]
-        }
+        RequestedSchema = new ElicitRequestParams.RequestSchema()
     };
 
     internal static async Task<ElicitationOutcome> TryConfirmAsync(
