@@ -8,6 +8,7 @@ using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -142,6 +143,7 @@ internal partial class HaloPsaMcpTools {
         [Description("true to apply with confirmation_token; omit or false to preview only")] bool confirm = false,
         [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
         McpServer? server = null,
+        RequestContext<CallToolRequestParams>? call = null,
         CancellationToken cancellationToken = default) {
         if (confirm && policy.Options.ReadOnly) {
             throw new ToolInputException($"the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so the webhook can only be previewed.");
@@ -155,8 +157,12 @@ internal partial class HaloPsaMcpTools {
         if (policy.Options.ReadOnly || !TryDescribeWebhookAction(previewJson, out var promptMessage)) {
             return previewJson;
         }
+        var bound = JsonNode.Parse(previewJson)!.AsObject();
+        bound.Remove("message");
+        var binding = ApiConfirmationBinding.For("POST", "/api/Webhook", bound, client.SessionId);
         if (McpInteractions.CanAsk(server)) {
-            var outcome = await McpInteractions.TryConfirmAsync(server, promptMessage, cancellationToken).ConfigureAwait(false);
+            var outcome = await McpInteractions.ConfirmAsync(
+                server, call?.Params, confirmationTokens, binding, promptMessage, cancellationToken).ConfigureAwait(false);
             if (outcome == ElicitationOutcome.Confirmed) {
                 return await ApplyWebhookAsync(client, appConfig, cancellationToken).ConfigureAwait(false);
             }
@@ -168,9 +174,6 @@ internal partial class HaloPsaMcpTools {
             return confirm ? WithWebhookMessage(previewJson, NoHumanConfirmation) : previewJson;
         }
 
-        var bound = JsonNode.Parse(previewJson)!.AsObject();
-        bound.Remove("message");
-        var binding = ApiConfirmationBinding.For("POST", "/api/Webhook", bound, client.SessionId);
         var decision = await new TokenApiWriteConfirmer(confirmationTokens)
             .ConfirmAsync(binding, confirm, confirmation_token, cancellationToken).ConfigureAwait(false);
         switch (decision.State) {

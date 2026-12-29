@@ -14,6 +14,7 @@ using HaloPsaMcp.Tests.TestDoubles;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Wolverine;
 using Xunit;
@@ -73,11 +74,11 @@ public sealed class TicketEmailConfirmationTests : IAsyncLifetime {
 
     private Task<string> AddActionAsync(
         string note = "Fixed", bool sendEmail = false, string? emailTo = null, bool confirm = false, string? token = null,
-        McpServer? server = null, ApiPolicy? policy = null) =>
+        McpServer? server = null, ApiPolicy? policy = null, RequestContext<CallToolRequestParams>? call = null) =>
         HaloPsaMcpTools.HalopsaAddAction(
             _config, _host.MessageBus(), Get<AttachmentOptions>(), Get<HaloPsaClientFactory>(), null, policy ?? Policy(null, null),
             Get<ApiConfirmationTokens>(), Get<ApiCatalogService>(), Get<ApiCatalogOverlay>(), ticket_id: 5, outcome_id: 3, note: note,
-            send_email: sendEmail, email_to: emailTo, confirm: confirm, confirmation_token: token, server: server);
+            send_email: sendEmail, email_to: emailTo, confirm: confirm, confirmation_token: token, server: server, call: call);
 
     private Task<string> CreateTicketAsync(bool sendEmail, bool confirm = false, string? token = null) =>
         HaloPsaMcpTools.HalopsaCreateTicket(
@@ -123,6 +124,19 @@ public sealed class TicketEmailConfirmationTests : IAsyncLifetime {
         Assert.Contains("person39@client.example", prompt, StringComparison.Ordinal);
         Assert.Contains("Please read", prompt, StringComparison.Ordinal);
         Assert.Contains("Printer offline", prompt, StringComparison.Ordinal);
+        Assert.Equal(sent, _posts.Count);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task Asking_through_an_input_required_result_sends_only_when_confirmed(bool answer, int sent) {
+        await using var user = await ElicitingMcpClient.StartAsync(answer);
+
+        await user.RunAsync((server, _) => AddActionAsync(note: "Please read", sendEmail: true, server: server, call: user.Call));
+
+        Assert.Contains("Please read", Assert.Single(user.Prompts), StringComparison.Ordinal);
+        Assert.NotNull(user.Call!.Params!.InputResponses);
         Assert.Equal(sent, _posts.Count);
     }
 

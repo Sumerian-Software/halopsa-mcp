@@ -25,7 +25,10 @@ internal sealed class ElicitingMcpClient : IAsyncDisposable {
     private ElicitingMcpClient(IEnumerable<bool> answers) {
         _answers = new ConcurrentQueue<bool>(answers);
         var tool = McpServerTool.Create(
-            (McpServer server, CancellationToken cancellationToken) => _body(server, cancellationToken),
+            (McpServer server, RequestContext<CallToolRequestParams> call, CancellationToken cancellationToken) => {
+                Call = call;
+                return _body(server, cancellationToken);
+            },
             new McpServerToolCreateOptions { Name = ToolName });
         _server = McpServer.Create(
             new StreamServerTransport(_toServer.Reader.AsStream(), _toClient.Writer.AsStream()),
@@ -33,6 +36,8 @@ internal sealed class ElicitingMcpClient : IAsyncDisposable {
     }
 
     public ConcurrentQueue<string> Prompts { get; } = new();
+    /// <summary>The call being handled, for tools that ask through an input-required result.</summary>
+    public RequestContext<CallToolRequestParams>? Call { get; private set; }
     public SemaphoreSlim ToolListChanges { get; } = new(0);
 
     /// <summary>Starts a client whose user answers the prompts in order; once the answers run out, the user cancels.</summary>
